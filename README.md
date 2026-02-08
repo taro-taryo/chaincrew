@@ -1,59 +1,61 @@
 # ChainCrew
 
-Claude Code の [Hooks](https://docs.anthropic.com/en/docs/claude-code/hooks) を活用したマルチエージェントオーケストレーション。
+Multi-agent orchestration powered by Claude Code [Hooks](https://docs.anthropic.com/en/docs/claude-code/hooks).
 
-> **[解説記事 (Zenn)](https://zenn.dev/zaico/articles/d6b882c78fe4b3)** - 設計思想・実装詳細・運用実績についてはこちら
+> **[Blog Post (Zenn, Japanese)](https://zenn.dev/zaico/articles/d6b882c78fe4b3)** — Design philosophy, implementation details, and operational results
 
 ## Quick Setup
 
-**前提条件**: Python 3.10+ / [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code)
+**Prerequisites**: Python 3.10+ / [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code)
 
 ```bash
-# 1. Fork してからクローン
+# 1. Fork and clone
 git clone https://github.com/YOUR_USERNAME/chaincrew.git
 cd chaincrew
 ./setup.sh
 
-# 2. セッション開始
+# 2. Start a session
 claude
 
-# 3. モニタリング（別ターミナル）
+# 3. Monitor (in a separate terminal)
 ./monitor.sh
 ```
 
 ## Hooks
 
-4 つの Hook で、セッション間の状態管理と自律的なタスク制御を実現しています。
+Four hooks manage session state and autonomous task control.
 
-| Hook | 実装 | 役割 |
-|------|------|------|
-| **SessionStart** | [`session_start.py`](src/chaincrew/hooks/session_start.py) | ミッション・中断タスク・違反履歴の復元 |
-| **UserPromptSubmit** | [`inject_context.py`](src/chaincrew/hooks/inject_context.py) | 入力分析・タスク分解・コンテキスト注入 |
-| **PostToolUse** | [`post_edit.py`](src/chaincrew/hooks/post_edit.py) / [`post_task.py`](src/chaincrew/hooks/post_task.py) | 自動コミット・サブエージェント品質検証 |
-| **Stop** | [`session_end.py`](src/chaincrew/hooks/session_end.py) | セッション状態の永続化 |
+| Hook | Implementation | Role |
+|------|---------------|------|
+| **SessionStart** | [`session_start.py`](src/chaincrew/hooks/session_start.py) | Restore mission, pending tasks, violation history |
+| **UserPromptSubmit** | [`inject_context.py`](src/chaincrew/hooks/inject_context.py) | Input analysis, task decomposition, context injection |
+| **PostToolUse** | [`post_edit.py`](src/chaincrew/hooks/post_edit.py) / [`post_task.py`](src/chaincrew/hooks/post_task.py) | Auto-commit, subagent quality verification |
+| **Stop** | [`session_end.py`](src/chaincrew/hooks/session_end.py) | Session state persistence |
 
-## カスタマイズ
+> Details: [Hooks Implementation Guide](docs/en/hooks.md) — processing flow, function list, output examples
 
-`config/mission.json` を編集するだけで、自分のプロジェクトに適用できます。
+## Customization
+
+Edit `config/mission.json` to adapt ChainCrew to your project.
 
 ```json
 {
-  "mission": "あなたのミッション",
-  "kpis": { "primary_metric": "主要KPI", "target_value": 100 }
+  "mission": "Your mission here",
+  "kpis": { "primary_metric": "Key metric", "target_value": 100 }
 }
 ```
 
-既存プロジェクトに組み込む場合:
+To integrate into an existing project:
 
 ```bash
 pip install git+https://github.com/taro-taryo/chaincrew.git
 ```
 
-## ドキュメント
+## Documentation
 
-- [アーキテクチャ](docs/en/architecture.md)
-- [Hooks 仕様](docs/designs/exit-code-specification.md)
-- [組織構造](docs/ja/organization.md)
+- [Hooks Implementation Guide](docs/en/hooks.md)
+- [Exit Code Specification](docs/designs/exit-code-specification.md)
+- [Architecture](docs/en/architecture.md)
 
 ## License
 
