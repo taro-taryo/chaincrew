@@ -68,6 +68,9 @@ DIRECTORY_RULES_BYPASS_FILE = BASE_PATH / ".skip_directory_rules"
 PENDING_ASSIGN_FILE = BASE_PATH / "data" / "state" / "pending_assign.json"
 PENDING_ASSIGN_VIOLATION_LOG = BASE_PATH / "logs" / "enforcement" / "pending_assign_violations.jsonl"
 
+# TASK-001: 現在のタスクコンテキスト記録ファイル
+CURRENT_TASK_FILE = BASE_PATH / "data" / "state" / "current_task.json"
+
 # 自動コミットの間隔（秒）
 AUTO_COMMIT_INTERVAL = 300  # 5分
 
@@ -848,6 +851,61 @@ def should_auto_commit() -> bool:
     return elapsed >= AUTO_COMMIT_INTERVAL
 
 
+def get_current_task_context() -> Optional[Dict[str, Any]]:
+    """現在のタスクコンテキストを読み取る (TASK-001)"""
+    try:
+        if CURRENT_TASK_FILE.exists():
+            data = json.loads(CURRENT_TASK_FILE.read_text(encoding="utf-8"))
+            if data.get("task_id"):
+                return data
+    except (json.JSONDecodeError, OSError):
+        pass
+    return None
+
+
+def update_current_task_files(file_path: str) -> None:
+    """現在のタスクの変更ファイルリストを更新 (TASK-001)"""
+    try:
+        if not CURRENT_TASK_FILE.exists():
+            return
+        data = json.loads(CURRENT_TASK_FILE.read_text(encoding="utf-8"))
+        files = data.get("files_modified", [])
+        if file_path not in files:
+            files.append(file_path)
+            data["files_modified"] = files
+            CURRENT_TASK_FILE.write_text(
+                json.dumps(data, ensure_ascii=False, indent=2),
+                encoding="utf-8"
+            )
+    except (json.JSONDecodeError, OSError):
+        pass
+
+
+def build_auto_commit_message(staged_files: List[str]) -> str:
+    """ステージ済みファイルとタスクコンテキストから意味のあるコミットメッセージを生成 (TASK-001)"""
+    file_count = len(staged_files)
+    task = get_current_task_context()
+
+    # ファイル種別を分類
+    purposes = set()
+    if LOG_ENRICHMENT_AVAILABLE:
+        for line in staged_files:
+            fp = line[3:].strip()
+            purposes.add(classify_edit_purpose(fp))
+    purpose_str = ", ".join(sorted(purposes)) if purposes else "changes"
+
+    if task:
+        task_id = task.get("task_id", "")
+        summary = task.get("summary", "")
+        if summary:
+            return f"auto({task_id}): {summary} [{purpose_str}, {file_count} file(s)]"
+        return f"auto({task_id}): {purpose_str} — {file_count} file(s)"
+
+    # タスクコンテキストなし — ファイル種別で分類
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+    return f"auto: {purpose_str} — {file_count} file(s) at {timestamp}"
+
+
 def count_lines_changed(tool_input: Dict[str, Any]) -> int:
     """
     変更された行数を推定
@@ -1503,6 +1561,9 @@ def main():
     if datetime.now().second < 10:  # 10%の確率で実行
         rotate_old_logs()
 
+    # TASK-001: 現在タスクの変更ファイルリストを更新
+    update_current_task_files(file_path)
+
     # ファイルをステージング
     if git_add(file_path):
         # 自動コミット判定
@@ -1512,9 +1573,7 @@ def main():
             staged_files = [line for line in status.split('\n') if line.startswith(('A ', 'M ', 'D '))]
 
             if staged_files:
-                timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
-                file_count = len(staged_files)
-                message = f"auto: {file_count} file(s) changed at {timestamp}"
+                message = build_auto_commit_message(staged_files)
 
                 if git_commit(message):
                     update_last_commit_time()

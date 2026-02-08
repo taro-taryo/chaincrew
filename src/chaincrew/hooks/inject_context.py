@@ -1619,6 +1619,23 @@ def queue_with_context(
 """
             queue_file.write_text(new_content, encoding="utf-8")
 
+        # TASK-001: current_task.json にもコンテキストを記録（auto-commit用）
+        current_task_file = STATE_DIR / "current_task.json"
+        try:
+            current_task_data = {
+                "task_id": task_id,
+                "summary": task_title,
+                "started_at": datetime.now().isoformat(),
+                "files_modified": [],
+                "context_file": str(context_path),
+            }
+            current_task_file.write_text(
+                json.dumps(current_task_data, ensure_ascii=False, indent=2),
+                encoding="utf-8"
+            )
+        except OSError:
+            pass
+
         log_debug("queue_with_context SUCCESS", {
             "task_id": task_id,
             "context_file": str(context_path),
