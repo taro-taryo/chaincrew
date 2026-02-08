@@ -1,0 +1,1 @@
+../../src/chaincrew/hooks/rotate_logs.py

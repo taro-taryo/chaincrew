@@ -1,0 +1,79 @@
+#!/bin/bash
+#
+# commit-msg hook: コミットメッセージの検証
+#
+# チェック項目:
+#   1. Co-Authored-By署名が含まれていないこと
+#   2. Conventional Commits形式であること
+#
+# インストール方法:
+#   git config core.hooksPath scripts/hooks
+#
+
+# 色定義
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+CYAN='\033[0;36m'
+NC='\033[0m' # No Color
+BOLD='\033[1m'
+
+COMMIT_MSG_FILE="$1"
+COMMIT_MSG=$(cat "$COMMIT_MSG_FILE")
+
+echo -e "${CYAN}${BOLD}[commit-msg]${NC} コミットメッセージ検証..."
+
+# =============================================================================
+# Check 1: Co-Authored-By署名チェック
+# =============================================================================
+if echo "$COMMIT_MSG" | grep -qi "Co-Authored-By"; then
+    echo ""
+    echo -e "${RED}${BOLD}======================================${NC}"
+    echo -e "${RED}${BOLD}    COMMIT BLOCKED - 署名検出${NC}"
+    echo -e "${RED}${BOLD}======================================${NC}"
+    echo ""
+    echo -e "${YELLOW}検出内容:${NC}"
+    echo "$COMMIT_MSG" | grep -i "Co-Authored-By"
+    echo ""
+    echo -e "${CYAN}原因:${NC}"
+    echo "  このプロジェクトではCo-Authored-By署名を使用しません。"
+    echo ""
+    echo -e "${CYAN}対応方法:${NC}"
+    echo "  1. .claude/settings.local.json に以下が設定されているか確認:"
+    echo '     "attribution": { "commit": "", "pr": "" }'
+    echo ""
+    echo "  2. コミットメッセージを修正して再実行:"
+    echo "     git commit --amend"
+    echo ""
+    exit 1
+fi
+
+# =============================================================================
+# Check 2: Conventional Commits形式チェック
+# =============================================================================
+FIRST_LINE=$(echo "$COMMIT_MSG" | head -n 1)
+
+# Conventional Commits形式: type: description または type(scope): description
+if ! echo "$FIRST_LINE" | grep -qE "^(feat|fix|docs|style|refactor|test|chore|perf|ci|build|revert)(\(.+\))?: .+"; then
+    echo ""
+    echo -e "${YELLOW}${BOLD}======================================${NC}"
+    echo -e "${YELLOW}${BOLD}    WARNING - 非標準のコミット形式${NC}"
+    echo -e "${YELLOW}${BOLD}======================================${NC}"
+    echo ""
+    echo -e "${YELLOW}現在のメッセージ:${NC}"
+    echo "  $FIRST_LINE"
+    echo ""
+    echo -e "${CYAN}推奨形式 (Conventional Commits):${NC}"
+    echo "  feat: 新機能追加"
+    echo "  fix: バグ修正"
+    echo "  docs: ドキュメント変更"
+    echo "  refactor: リファクタリング"
+    echo "  test: テスト追加・修正"
+    echo "  chore: 雑務（依存関係更新など）"
+    echo ""
+    echo -e "${GREEN}[WARNING]${NC} 形式が異なりますが、コミットは許可します。"
+    echo ""
+fi
+
+echo -e "${GREEN}${BOLD}[commit-msg]${NC} ${GREEN}PASS - コミットメッセージ検証完了${NC}"
+exit 0

@@ -1,0 +1,1 @@
+../../src/chaincrew/hooks/hook_logger.py

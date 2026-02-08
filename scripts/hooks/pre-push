@@ -1,0 +1,250 @@
+#!/bin/bash
+#
+# pre-push hook: リモートURL検証 + セキュリティスキャン
+# FAIL時はプッシュをブロック
+#
+# チェック項目:
+#   1. リモートURL検証（許可リストに含まれているか）
+#   2. セキュリティスキャン（差分ファイルのみ検査）
+#
+# インストール方法:
+#   git config core.hooksPath scripts/hooks
+#
+# バイパス方法:
+#   git push --no-verify
+#
+# ⚠️  警告: バイパスすると以下のリスクがあります
+#   - 誤ったリポジトリにプッシュされる可能性
+#   - 機密情報がリモートに公開される可能性
+#
+
+# 色定義
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+CYAN='\033[0;36m'
+NC='\033[0m' # No Color
+BOLD='\033[1m'
+
+# プロジェクトルートを取得
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+SCANNER="$PROJECT_ROOT/scripts/security_scanner.py"
+ALLOWED_FILE="$PROJECT_ROOT/.git-allowed-remotes"
+
+# 引数からリモート情報を取得
+REMOTE_NAME="$1"
+REMOTE_URL="$2"
+
+echo ""
+echo -e "${CYAN}${BOLD}============================================${NC}"
+echo -e "${CYAN}${BOLD}    pre-push チェック（2段階検証）${NC}"
+echo -e "${CYAN}${BOLD}============================================${NC}"
+echo ""
+
+# =============================================================================
+# Step 1: リモートURL検証
+# =============================================================================
+echo -e "${CYAN}[Step 1/2]${NC} リモートURL検証..."
+
+if [ ! -f "$ALLOWED_FILE" ]; then
+    echo -e "${RED}${BOLD}================================================${NC}"
+    echo -e "${RED}${BOLD}    PUSH BLOCKED - 許可リストファイルなし${NC}"
+    echo -e "${RED}${BOLD}================================================${NC}"
+    echo ""
+    echo -e "${RED}Error: 許可リストファイルが見つかりません${NC}"
+    echo "  期待するパス: $ALLOWED_FILE"
+    echo ""
+    echo "対処方法:"
+    echo "  .git-allowed-remotes ファイルを作成し、許可するURLを記載"
+    exit 1
+fi
+
+if [ -n "$REMOTE_URL" ]; then
+    # 許可リストからコメントと空行を除いたURLリストを取得
+    ALLOWED_URLS=$(grep -v '^#' "$ALLOWED_FILE" | grep -v '^$' | sed 's/[[:space:]]*$//')
+
+    MATCHED=0
+    while IFS= read -r allowed_url; do
+        if [ "$REMOTE_URL" = "$allowed_url" ]; then
+            MATCHED=1
+            break
+        fi
+    done <<< "$ALLOWED_URLS"
+
+    if [ $MATCHED -eq 0 ]; then
+        echo -e "${RED}${BOLD}================================================${NC}"
+        echo -e "${RED}${BOLD}    PUSH BLOCKED - 許可されていないリモート${NC}"
+        echo -e "${RED}${BOLD}================================================${NC}"
+        echo ""
+        echo -e "  リモート名: ${YELLOW}${REMOTE_NAME}${NC}"
+        echo -e "  プッシュ先: ${RED}${REMOTE_URL}${NC}"
+        echo ""
+        echo "  許可リスト: $ALLOWED_FILE"
+        echo "  -------------------------------------------"
+        echo "$ALLOWED_URLS" | sed 's/^/    /'
+        echo ""
+        echo -e "${YELLOW}⚠️  このURLは許可リストに含まれていません${NC}"
+        echo ""
+        echo "対処方法:"
+        echo "  このURLが正しい場合は .git-allowed-remotes に追加:"
+        echo "    echo '$REMOTE_URL' >> $ALLOWED_FILE"
+        echo ""
+        exit 1
+    fi
+
+    echo -e "${GREEN}[OK]${NC} リモートURL検証OK: $REMOTE_URL"
+else
+    echo -e "${YELLOW}[SKIP]${NC} リモートURL未指定（ローカル操作）"
+fi
+
+echo ""
+
+# =============================================================================
+# Step 1.5: ビジネスデータ漏洩チェック
+# =============================================================================
+echo -e "${CYAN}[Step 1.5/2]${NC} ビジネスデータ漏洩チェック..."
+
+# プッシュ対象のコミットに含まれるファイルをチェック
+FORBIDDEN_PATHS="data/ private/ outputs/ config/mission.json config/secretary_config.json config/python_env.json config/chaincrew_character.json"
+LEAKED_FILES=""
+
+# HEAD のファイル一覧から禁止パスを検索
+for pattern in $FORBIDDEN_PATHS; do
+    FOUND=$(git ls-tree -r --name-only HEAD 2>/dev/null | grep "^$pattern" 2>/dev/null)
+    if [ -n "$FOUND" ]; then
+        LEAKED_FILES="$LEAKED_FILES$FOUND"$'\n'
+    fi
+done
+
+if [ -n "$(echo "$LEAKED_FILES" | sed '/^$/d')" ]; then
+    echo -e "${RED}${BOLD}================================================${NC}"
+    echo -e "${RED}${BOLD}    PUSH BLOCKED - ビジネスデータ検出${NC}"
+    echo -e "${RED}${BOLD}================================================${NC}"
+    echo ""
+    echo -e "${RED}以下のファイルは公開リポジトリにプッシュできません:${NC}"
+    echo "$LEAKED_FILES" | sed '/^$/d' | sed "s/^/    /"
+    echo ""
+    echo "対処方法:"
+    echo "  1. git rm --cached <file> で追跡を解除"
+    echo "  2. .gitignore に追加"
+    echo ""
+    exit 1
+fi
+
+echo -e "${GREEN}[OK]${NC} ビジネスデータなし"
+echo ""
+
+# =============================================================================
+# Step 2: セキュリティスキャン（差分ファイルのみ）
+# =============================================================================
+echo -e "${CYAN}[Step 2/2]${NC} セキュリティスキャン..."
+echo ""
+
+# security_scanner.pyの存在確認
+if [ ! -f "$SCANNER" ]; then
+    echo -e "${RED}Error: security_scanner.py が見つかりません${NC}"
+    echo "  期待するパス: $SCANNER"
+    exit 1
+fi
+
+# 標準入力からプッシュされるrefを読み取り、差分ファイルを収集
+CHANGED_FILES=""
+ZERO_SHA="0000000000000000000000000000000000000000"
+
+while read local_ref local_sha remote_ref remote_sha; do
+    if [ "$local_sha" = "$ZERO_SHA" ]; then
+        # ブランチ削除の場合はスキップ
+        continue
+    fi
+
+    if [ "$remote_sha" = "$ZERO_SHA" ]; then
+        # 新規ブランチの場合: デフォルトブランチとの差分を取得
+        DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
+        if [ -z "$DEFAULT_BRANCH" ]; then
+            DEFAULT_BRANCH="main"
+        fi
+
+        # リモートのデフォルトブランチが存在するか確認
+        if git rev-parse --verify "origin/$DEFAULT_BRANCH" >/dev/null 2>&1; then
+            FILES=$(git diff --name-only "origin/$DEFAULT_BRANCH..$local_sha" 2>/dev/null)
+        else
+            # リモートブランチがない場合（初回プッシュ）: コミットのファイル
+            FILES=$(git diff-tree --no-commit-id --name-only -r "$local_sha" 2>/dev/null)
+        fi
+    else
+        # 既存ブランチの場合: リモートとの差分
+        FILES=$(git diff --name-only "$remote_sha..$local_sha" 2>/dev/null)
+    fi
+
+    if [ -n "$FILES" ]; then
+        if [ -n "$CHANGED_FILES" ]; then
+            CHANGED_FILES="$CHANGED_FILES"$'\n'"$FILES"
+        else
+            CHANGED_FILES="$FILES"
+        fi
+    fi
+done
+
+# 重複を除去し、存在するファイルのみ抽出
+if [ -n "$CHANGED_FILES" ]; then
+    CHANGED_FILES=$(echo "$CHANGED_FILES" | sort -u)
+    FILE_COUNT=$(echo "$CHANGED_FILES" | wc -l | tr -d ' ')
+    echo -e "  差分ファイル数: ${CYAN}${FILE_COUNT}${NC} 件"
+    echo ""
+
+    # 一時ファイルに差分リストを書き込み
+    DIFF_LIST_FILE=$(mktemp)
+    echo "$CHANGED_FILES" > "$DIFF_LIST_FILE"
+
+    # 差分ファイルのみをスキャン
+    python3 "$SCANNER" pre-push "$PROJECT_ROOT" --diff-files "$DIFF_LIST_FILE"
+    EXIT_CODE=$?
+
+    # 一時ファイル削除
+    rm -f "$DIFF_LIST_FILE"
+else
+    echo -e "  ${YELLOW}差分ファイルなし（スキャンをスキップ）${NC}"
+    EXIT_CODE=0
+fi
+
+echo ""
+
+if [ $EXIT_CODE -ne 0 ]; then
+    echo -e "${RED}${BOLD}================================================${NC}"
+    echo -e "${RED}${BOLD}    PUSH BLOCKED - 機密情報または設定問題${NC}"
+    echo -e "${RED}${BOLD}================================================${NC}"
+    echo ""
+    echo -e "${YELLOW}${BOLD}⚠️  リモートリポジトリへの公開を停止しました${NC}"
+    echo ""
+    echo -e "${CYAN}対応方法:${NC}"
+    echo "  1. 上記の検出項目を全て修正"
+    echo "  2. .gitignoreに必須パターンを追加"
+    echo "  3. 修正をコミット"
+    echo "  4. 再度 git push"
+    echo ""
+    echo -e "${RED}${BOLD}======================================${NC}"
+    echo -e "${RED}${BOLD}    緊急バイパス（自己責任）${NC}"
+    echo -e "${RED}${BOLD}======================================${NC}"
+    echo ""
+    echo -e "${YELLOW}⚠️  以下のコマンドでバイパス可能ですが、${NC}"
+    echo -e "${YELLOW}   機密情報がリモートに公開されるリスクがあります。${NC}"
+    echo ""
+    echo "  git push --no-verify"
+    echo ""
+    echo -e "${RED}バイパス前に必ず確認:${NC}"
+    echo "  - 検出された項目が本当に誤検知か"
+    echo "  - リポジトリがprivateか"
+    echo "  - 公開しても問題ない情報か"
+    echo ""
+    exit 1
+fi
+
+echo -e "${GREEN}${BOLD}============================================${NC}"
+echo -e "${GREEN}${BOLD}    PUSH ALLOWED - 全チェック通過${NC}"
+echo -e "${GREEN}${BOLD}============================================${NC}"
+echo ""
+echo "  ✅ リモートURL検証: OK"
+echo "  ✅ セキュリティスキャン: OK"
+echo ""
+exit 0

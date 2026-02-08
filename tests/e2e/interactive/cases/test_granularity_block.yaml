@@ -1,0 +1,112 @@
+# tests/e2e/interactive/cases/test_granularity_block.yaml
+# Granularity-based blocking tests
+
+test_suite: "Granularity Block Tests"
+version: "1.0"
+description: "粒度4以上のタスクがブロックされることを検証"
+
+preconditions:
+  - name: "clean_state"
+    action: "delete_file"
+    path: "data/state/pending_assign.json"
+  - name: "no_skip"
+    action: "unset_env"
+    var: "SKIP_DECOMPOSE_BLOCK"
+
+test_cases:
+  - id: "TC-GRAN-001"
+    name: "粒度4タスクのブロック"
+    description: "粒度4以上のタスクがキューに登録され/assign必須になること"
+    input: |
+      認証システムを設計して実装してください。
+      OAuth2、JWTトークン、パスワードリセット、2要素認証を含めてください。
+    expected:
+      exit_code: 0
+      stdout_contains:
+        - "[QUEUING]"
+        - "[ASSIGN REQUIRED]"
+        - "粒度スコア: 4/5"
+        - "/assign"
+      stdout_not_contains:
+        - "[ERROR]"
+      files:
+        - path: "data/state/pending_assign.json"
+          exists: true
+          json_contains:
+            requires_assign: true
+            assign_executed: false
+    cleanup:
+      - action: "delete_file"
+        path: "data/state/pending_assign.json"
+
+  - id: "TC-GRAN-002"
+    name: "粒度5タスクの強制ブロック"
+    description: "粒度5の非常に複雑なタスクが確実にブロックされること"
+    input: |
+      eコマースプラットフォームを設計・実装してください。
+      プロジェクト管理、カート機能、決済システム、配送追跡、在庫管理、
+      レビューシステム、レコメンドエンジン、管理画面を含めてください。
+      また、マルチテナント対応と国際化も必要です。
+    expected:
+      exit_code: 0
+      stdout_contains:
+        - "[QUEUING]"
+        - "[ASSIGN REQUIRED]"
+        - "粒度スコア: 5/5"
+      files:
+        - path: "data/state/pending_assign.json"
+          exists: true
+          json_contains:
+            requires_assign: true
+    cleanup:
+      - action: "delete_file"
+        path: "data/state/pending_assign.json"
+
+  - id: "TC-GRAN-003"
+    name: "粒度2タスクは通過"
+    description: "粒度2の単純なタスクはブロックされないこと"
+    input: "READMEのタイポを修正して"
+    expected:
+      exit_code: 0
+      stdout_not_contains:
+        - "[BLOCKED]"
+        - "[QUEUING]"
+        - "[ASSIGN REQUIRED]"
+      files:
+        - path: "data/state/pending_assign.json"
+          exists: false
+
+  - id: "TC-GRAN-004"
+    name: "粒度3タスクは警告のみ"
+    description: "粒度3のタスクは分解ヒントが表示されるがブロックはされないこと"
+    input: |
+      設定ファイルを更新して、新しい機能を追加してください。
+    expected:
+      exit_code: 0
+      stdout_contains:
+        - "[TASK_ANALYSIS]"
+        - "粒度スコア: 3/5"
+      stdout_not_contains:
+        - "[ASSIGN REQUIRED]"
+      files:
+        - path: "data/state/pending_assign.json"
+          exists: false
+
+  - id: "TC-GRAN-005"
+    name: "英語の複雑タスクもブロック"
+    description: "英語で記述された粒度4以上のタスクもブロックされること"
+    input: |
+      Design and implement a user authentication system.
+      Include OAuth2, JWT tokens, password reset, and two-factor authentication.
+      Also add session management and audit logging.
+    expected:
+      exit_code: 0
+      stdout_contains:
+        - "[QUEUING]"
+        - "[ASSIGN REQUIRED]"
+      files:
+        - path: "data/state/pending_assign.json"
+          exists: true
+    cleanup:
+      - action: "delete_file"
+        path: "data/state/pending_assign.json"

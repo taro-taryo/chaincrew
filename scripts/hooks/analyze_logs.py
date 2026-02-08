@@ -1,0 +1,1 @@
+../../src/chaincrew/hooks/analyze_logs.py

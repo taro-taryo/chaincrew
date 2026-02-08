@@ -1,0 +1,1 @@
+../../src/chaincrew/hooks/bug_detector.py

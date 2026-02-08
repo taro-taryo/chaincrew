@@ -1,0 +1,4 @@
+# Test results (session-specific)
+*.json
+report_*.md
+!.gitignore

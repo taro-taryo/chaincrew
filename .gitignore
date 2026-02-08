@@ -1,0 +1,142 @@
+# ========================================
+# chaincrew .gitignore
+# ========================================
+
+# ----------------------------------------
+# Python
+# ----------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+.eggs/
+*.egg-info/
+*.egg
+
+# ----------------------------------------
+# Log files
+# ----------------------------------------
+*.log
+logs/
+combined.log
+error.log
+
+# ----------------------------------------
+# Secrets (never commit)
+# ----------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials/
+secrets/
+private/
+*.private
+
+# ----------------------------------------
+# Data directory (all runtime data)
+# ----------------------------------------
+data/
+src/data/
+
+# ----------------------------------------
+# Claude Code local settings
+# ----------------------------------------
+.claude/settings.local.json
+.claude/settings.local.json.back
+.claude/*.back
+
+# ----------------------------------------
+# User-specific config (templates provided as .example)
+# ----------------------------------------
+config/mission.json
+config/secretary_config.json
+config/python_env.json
+config/task_stack_config.json
+config/chaincrew_character.json
+config/proxy_config.json
+
+# ----------------------------------------
+# IDE / Editor
+# ----------------------------------------
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.settings/
+
+# ----------------------------------------
+# OS-generated files
+# ----------------------------------------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# ----------------------------------------
+# Temporary files
+# ----------------------------------------
+tmp/
+temp/
+*.tmp
+*.bak
+*.backup
+*.orig
+
+# ----------------------------------------
+# Session management
+# ----------------------------------------
+sessions/
+*.session
+
+# ----------------------------------------
+# Build artifacts
+# ----------------------------------------
+dist/
+build/
+*.pyc
+outputs/
+output/
+
+# ----------------------------------------
+# OSS cleanup - excluded directories
+# ----------------------------------------
+backup/
+一部不整合/
+
+# ----------------------------------------
+# Runtime state (session-specific, not source)
+# ----------------------------------------
+status/
+config/rules/
+
+# ----------------------------------------
+# Runtime artifacts
+# ----------------------------------------
+.coverage
+.pytest_cache/
+
+# ----------------------------------------
+# src/ stale copies (only chaincrew/ belongs in src/)
+# ----------------------------------------
+src/logs/
+src/outputs/
+src/status/
+
+# ----------------------------------------
+# Demo runtime files
+# ----------------------------------------
+demo/*.json
+demo/.chaincrew-*

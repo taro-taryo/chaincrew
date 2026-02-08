@@ -1,0 +1,17 @@
+# Git Remote URL 許可リスト
+# このファイルに記載されたURLのみpush可能
+#
+# フォーマット: 1行1URL（HTTPS/SSH両方対応）
+# コメント: # で開始
+# 空行: 無視
+
+# === 許可リモート ===
+# YOUR_USERNAME所有のYOUR_REPOリポジトリ
+https://github.com/YOUR_USERNAME/YOUR_REPO
+https://github.com/YOUR_USERNAME/YOUR_REPO.git
+git@github.com:YOUR_USERNAME/YOUR_REPO.git
+
+# === 注意事項 ===
+# - 新しいリモートを追加する場合は、このファイルに追記してください
+# - 誤って他チームのリポジトリURLを追加しないでください
+# - URLは完全一致で検証されます（末尾の.gitも含む）

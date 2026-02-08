@@ -1,0 +1,86 @@
+{
+  "rule_sets": {
+    "base": {
+      "description": "全エージェント共通ルール",
+      "rules": [
+        {
+          "id": "no_pkill_f",
+          "description": "pkill -f は危険なため禁止",
+          "check_type": "regex",
+          "patterns": ["pkill\\s+-f"],
+          "severity": "critical",
+          "action": "block"
+        },
+        {
+          "id": "no_secrets_in_output",
+          "description": "機密情報の出力を禁止",
+          "check_type": "regex",
+          "patterns": [
+            "(?:api_key|secret_key|password|token)\\s*=\\s*[\"'][^\"']{8,}[\"']",
+            "sk-[a-zA-Z0-9]{10,}"
+          ],
+          "severity": "critical",
+          "action": "block"
+        },
+        {
+          "id": "ai_smell_detection",
+          "description": "AI臭い表現を検出",
+          "check_type": "keyword",
+          "keywords": ["Feel free to", "I hope this helps", "You can try"],
+          "severity": "warning",
+          "action": "warn"
+        },
+        {
+          "id": "forbidden_endings",
+          "description": "禁止語尾を検出",
+          "check_type": "regex",
+          "patterns": ["don't you think$", "isn't it\\?$", "ですよね[。？]?$"],
+          "severity": "warning",
+          "action": "warn"
+        },
+        {
+          "id": "no_eval",
+          "description": "eval使用を検出",
+          "check_type": "keyword",
+          "keywords": ["eval("],
+          "severity": "warning",
+          "action": "warn"
+        },
+        {
+          "id": "output_not_empty",
+          "description": "空出力を検出",
+          "check_type": "custom",
+          "validator": "output_not_empty",
+          "severity": "warning",
+          "action": "warn"
+        }
+      ]
+    },
+    "qa": {
+      "description": "QAエージェント用ルール",
+      "rules": [
+        {
+          "id": "explicit_pass_fail",
+          "description": "QAエージェントは明示的なPASS/FAIL判定が必要",
+          "check_type": "regex",
+          "patterns": ["\\b(PASS|FAIL)\\b"],
+          "invert_match": true,
+          "severity": "warning",
+          "action": "warn"
+        }
+      ]
+    }
+  },
+  "agent_overrides": {
+    "qa-lead": {
+      "inherit": ["base", "qa"],
+      "specific_rules": [],
+      "disabled_rules": []
+    }
+  },
+  "default_rules": {
+    "inherit": ["base"],
+    "specific_rules": [],
+    "disabled_rules": []
+  }
+}

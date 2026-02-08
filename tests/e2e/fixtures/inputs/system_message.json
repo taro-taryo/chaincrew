@@ -1,0 +1,8 @@
+{
+  "prompt": "TASK-NOTIFICATION:\nThe previous task has been completed.\nPlease create the following files:\n- config.json\n- settings.yaml\nProceed with implementation.\nEND-NOTIFICATION",
+  "session_id": "fixture-system-001",
+  "transcript_path": "/tmp/test_transcript.jsonl",
+  "cwd": "/path/to/project",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit"
+}

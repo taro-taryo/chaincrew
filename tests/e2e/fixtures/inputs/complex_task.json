@@ -1,0 +1,8 @@
+{
+  "prompt": "Design and implement a complete e-commerce platform with product catalog, shopping cart, payment processing via Stripe, user authentication with OAuth2, order management, inventory tracking, and shipping integration with multiple carriers.",
+  "session_id": "fixture-complex-001",
+  "transcript_path": "/tmp/test_transcript.jsonl",
+  "cwd": "/path/to/project",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit"
+}

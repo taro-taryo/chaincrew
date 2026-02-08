@@ -1,0 +1,8 @@
+{
+  "prompt": "eコマースプラットフォームを設計して実装してください。プロジェクト管理、カート機能、決済システム、配送追跡を含めてください。OAuth2認証とJWTトークン管理も実装してください。",
+  "session_id": "fixture-japanese-001",
+  "transcript_path": "/tmp/test_transcript.jsonl",
+  "cwd": "/path/to/project",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit"
+}

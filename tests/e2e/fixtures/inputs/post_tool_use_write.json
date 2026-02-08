@@ -1,0 +1,12 @@
+{
+  "session_id": "fixture-post-tool-001",
+  "transcript_path": "/tmp/test_transcript.jsonl",
+  "cwd": "/path/to/project",
+  "permission_mode": "default",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Write",
+  "tool_input": {
+    "file_path": "/path/to/project/README.md",
+    "content": "# Test Content"
+  }
+}

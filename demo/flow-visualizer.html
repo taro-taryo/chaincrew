@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI組織フロー可視化 - claude_org</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #0a0a0a 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', 'Hiragino Sans', sans-serif;
+            color: #fff;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 60px;
+        }
+
+        h1 {
+            font-size: 3rem;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf, #ff006e);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 10px;
+            animation: glow 2s ease-in-out infinite;
+        }
+
+        @keyframes glow {
+            0%, 100% { filter: drop-shadow(0 0 20px rgba(0, 212, 255, 0.5)); }
+            50% { filter: drop-shadow(0 0 40px rgba(123, 44, 191, 0.8)); }
+        }
+
+        .subtitle {
+            color: #888;
+            font-size: 1.2rem;
+        }
+
+        /* タスク入力エリア */
+        .task-input-area {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 30px;
+            margin-bottom: 40px;
+            backdrop-filter: blur(10px);
+        }
+
+        .task-input-area h2 {
+            color: #00d4ff;
+            margin-bottom: 20px;
+            font-size: 1.3rem;
+        }
+
+        .task-display {
+            background: rgba(0, 0, 0, 0.3);
+            border-left: 4px solid #00d4ff;
+            padding: 20px;
+            border-radius: 0 10px 10px 0;
+            font-size: 1.1rem;
+            line-height: 1.6;
+        }
+
+        /* フロー選択 */
+        .flow-selector {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin-bottom: 50px;
+            flex-wrap: wrap;
+        }
+
+        .flow-btn {
+            padding: 15px 30px;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            background: rgba(255, 255, 255, 0.05);
+            color: #fff;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 1rem;
+        }
+
+        .flow-btn:hover {
+            border-color: #00d4ff;
+            background: rgba(0, 212, 255, 0.1);
+            transform: translateY(-3px);
+            box-shadow: 0 10px 30px rgba(0, 212, 255, 0.3);
+        }
+
+        .flow-btn.active {
+            border-color: #7b2cbf;
+            background: linear-gradient(135deg, rgba(123, 44, 191, 0.3), rgba(255, 0, 110, 0.2));
+            box-shadow: 0 0 30px rgba(123, 44, 191, 0.5);
+        }
+
+        /* メインフローエリア */
+        .flow-area {
+            position: relative;
+            padding: 60px 0;
+        }
+
+        /* 接続線 */
+        .flow-line {
+            position: absolute;
+            top: 50%;
+            left: 10%;
+            right: 10%;
+            height: 4px;
+            background: linear-gradient(90deg,
+                rgba(0, 212, 255, 0.3),
+                rgba(123, 44, 191, 0.3),
+                rgba(255, 0, 110, 0.3)
+            );
+            z-index: 1;
+        }
+
+        .flow-line::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf, #ff006e);
+            animation: flowProgress 6s ease-in-out infinite;
+            box-shadow: 0 0 20px #00d4ff;
+        }
+
+        @keyframes flowProgress {
+            0% { width: 0%; }
+            100% { width: 100%; }
+        }
+
+        /* エージェントノード */
+        .agents-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+            z-index: 2;
+        }
+
+        .agent-node {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            flex: 1;
+            max-width: 280px;
+        }
+
+        .agent-avatar {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #1a1a2e, #2d2d44);
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            position: relative;
+            transition: all 0.5s ease;
+        }
+
+        .agent-node.active .agent-avatar {
+            border-color: #00d4ff;
+            box-shadow:
+                0 0 30px rgba(0, 212, 255, 0.5),
+                0 0 60px rgba(0, 212, 255, 0.3),
+                inset 0 0 30px rgba(0, 212, 255, 0.2);
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        .agent-node.completed .agent-avatar {
+            border-color: #00ff88;
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.5);
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .agent-name {
+            font-size: 1rem;
+            font-weight: bold;
+            color: #fff;
+            text-align: center;
+        }
+
+        .agent-role {
+            font-size: 0.85rem;
+            color: #888;
+            text-align: center;
+        }
+
+        /* ボール（データ）インジケータ */
+        .ball-indicator {
+            position: absolute;
+            width: 30px;
+            height: 30px;
+            background: linear-gradient(135deg, #00d4ff, #7b2cbf);
+            border-radius: 50%;
+            box-shadow: 0 0 20px #00d4ff, 0 0 40px rgba(0, 212, 255, 0.5);
+            z-index: 10;
+            opacity: 0;
+            transition: all 0.3s ease;
+        }
+
+        .ball-indicator.visible {
+            opacity: 1;
+            animation: ballMove 6s ease-in-out infinite;
+        }
+
+        /* 出力エリア */
+        .output-area {
+            margin-top: 60px;
+        }
+
+        .output-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 30px;
+            margin-bottom: 20px;
+            transition: all 0.3s ease;
+            opacity: 0;
+            transform: translateY(20px);
+        }
+
+        .output-card.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .output-card.active {
+            border-color: #00d4ff;
+            box-shadow: 0 0 30px rgba(0, 212, 255, 0.2);
+        }
+
+        .output-header {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .output-icon {
+            width: 50px;
+            height: 50px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #1a1a2e, #2d2d44);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+        }
+
+        .output-title {
+            font-size: 1.2rem;
+            color: #00d4ff;
+        }
+
+        .output-time {
+            font-size: 0.9rem;
+            color: #666;
+            margin-left: auto;
+        }
+
+        .output-content {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 10px;
+            padding: 20px;
+            font-size: 0.95rem;
+            line-height: 1.8;
+            color: #ccc;
+        }
+
+        .output-content .highlight {
+            color: #00d4ff;
+            font-weight: bold;
+        }
+
+        /* 成果物エリア */
+        .result-area {
+            margin-top: 60px;
+            text-align: center;
+        }
+
+        .result-card {
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.1), rgba(123, 44, 191, 0.1));
+            border: 2px solid rgba(0, 212, 255, 0.3);
+            border-radius: 20px;
+            padding: 40px;
+            max-width: 800px;
+            margin: 0 auto;
+            opacity: 0;
+            transform: scale(0.9);
+            transition: all 0.5s ease;
+        }
+
+        .result-card.visible {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .result-label {
+            display: inline-block;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            margin-bottom: 20px;
+        }
+
+        .result-text {
+            font-size: 1.3rem;
+            line-height: 1.8;
+            color: #fff;
+        }
+
+        /* 統計エリア */
+        .stats-area {
+            display: flex;
+            gap: 30px;
+            justify-content: center;
+            margin-top: 40px;
+            flex-wrap: wrap;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 2.5rem;
+            font-weight: bold;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .stat-label {
+            color: #888;
+            font-size: 0.9rem;
+        }
+
+        /* 矢印 */
+        .arrow {
+            font-size: 2rem;
+            color: rgba(255, 255, 255, 0.3);
+            animation: arrowPulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes arrowPulse {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; color: #00d4ff; }
+        }
+
+        /* レスポンシブ */
+        @media (max-width: 900px) {
+            .agents-container {
+                flex-direction: column;
+                gap: 40px;
+            }
+
+            .flow-line {
+                display: none;
+            }
+
+            .arrow {
+                transform: rotate(90deg);
+            }
+
+            h1 {
+                font-size: 2rem;
+            }
+        }
+
+        /* フッター */
+        footer {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+            font-size: 0.9rem;
+        }
+
+        footer a {
+            color: #00d4ff;
+            text-decoration: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>claude_org</h1>
+            <p class="subtitle">AI組織が自律的にタスクを遂行する</p>
+        </header>
+
+        <!-- フロー選択 -->
+        <div class="flow-selector">
+            <button class="flow-btn" data-flow="quick">quick<br><small>高速判断</small></button>
+            <button class="flow-btn active" data-flow="content">content<br><small>コンテンツ制作</small></button>
+            <button class="flow-btn" data-flow="research">research<br><small>市場調査</small></button>
+        </div>
+
+        <!-- タスク入力 -->
+        <div class="task-input-area">
+            <h2>📥 投入タスク</h2>
+            <div class="task-display" id="taskDisplay">
+                「ChatGPTで会議を効率化する3つの方法」というテーマで100文字の紹介文を作成せよ。AI臭を排除すること。
+            </div>
+        </div>
+
+        <!-- メインフロー -->
+        <div class="flow-area">
+            <div class="flow-line"></div>
+            <div class="agents-container" id="agentsContainer">
+                <!-- content フロー -->
+                <div class="agent-node" data-agent="copywriter">
+                    <div class="agent-avatar">✍️</div>
+                    <div class="agent-name">Copywriter</div>
+                    <div class="agent-role">原稿執筆</div>
+                </div>
+
+                <div class="arrow">→</div>
+
+                <div class="agent-node" data-agent="human-voice">
+                    <div class="agent-avatar">🎭</div>
+                    <div class="agent-name">Human Voice Checker</div>
+                    <div class="agent-role">AI臭検出・修正</div>
+                </div>
+
+                <div class="arrow">→</div>
+
+                <div class="agent-node" data-agent="qa-lead">
+                    <div class="agent-avatar">✅</div>
+                    <div class="agent-name">QA Lead</div>
+                    <div class="agent-role">品質最終確認</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- エージェント出力 -->
+        <div class="output-area" id="outputArea">
+            <div class="output-card" data-output="1">
+                <div class="output-header">
+                    <div class="output-icon">✍️</div>
+                    <div class="output-title">Copywriter → 原稿作成</div>
+                    <div class="output-time">12.3秒</div>
+                </div>
+                <div class="output-content">
+                    【ヘッドライン】会議の無駄、もう終わりにしませんか？<br><br>
+                    【リード】「また1時間ムダにした…」その会議、ChatGPTで<span class="highlight">半分に縮まる</span>。<br><br>
+                    【本文】ダラダラ会議に終止符を。アジェンダ作成5分、議事録は発言まとめて即共有、次回ToDoも自動抽出。準備・記録・フォローの3工程をChatGPTに任せれば、会議時間は半減する。
+                </div>
+            </div>
+
+            <div class="output-card" data-output="2">
+                <div class="output-header">
+                    <div class="output-icon">🎭</div>
+                    <div class="output-title">Human Voice Checker → AI臭チェック</div>
+                    <div class="output-time">8.7秒</div>
+                </div>
+                <div class="output-content">
+                    【判定】<span class="highlight">PASS</span>（軽微な修正推奨）<br><br>
+                    【検知した問題】<br>
+                    - ヘッドライン「もう終わりにしませんか？」→ レトリカル質問だが1箇所のみで許容範囲<br>
+                    - 「準備・記録・フォローの3工程」→ 箇条書き感あり、もう少し砕けても良い<br><br>
+                    【AI臭スコア】<span class="highlight">3/10</span>（合格ライン）
+                </div>
+            </div>
+
+            <div class="output-card" data-output="3">
+                <div class="output-header">
+                    <div class="output-icon">✅</div>
+                    <div class="output-title">QA Lead → 最終確認・納品</div>
+                    <div class="output-time">15.1秒</div>
+                </div>
+                <div class="output-content">
+                    【品質チェック】<br>
+                    - 文字数: <span class="highlight">96文字</span>（要件: 100文字）✓<br>
+                    - AI臭フレーズ: 不使用 ✓<br>
+                    - 具体数字: 1時間、半分、5分、30分 ✓<br>
+                    - 口語表現: 「ムダにした」「ダラダラ」「一発」 ✓<br><br>
+                    【判定】<span class="highlight">SHIP可</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 最終成果物 -->
+        <div class="result-area">
+            <div class="result-card" id="resultCard">
+                <div class="result-label">📦 最終成果物</div>
+                <div class="result-text">
+                    「また1時間ムダにした…」ダラダラ会議、ChatGPTで半分に縮まる。議事録5分、要点整理も一発。浮いた30分で別の仕事回せる。3つのコツ、今日から使える。
+                </div>
+            </div>
+
+            <div class="stats-area">
+                <div class="stat-item">
+                    <div class="stat-value">3</div>
+                    <div class="stat-label">エージェント</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value">36.1</div>
+                    <div class="stat-label">秒</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value">96</div>
+                    <div class="stat-label">文字</div>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p>Powered by <a href="#">claude_org</a> - AI組織自律実行エンジン</p>
+        </footer>
+    </div>
+
+    <script>
+        // アニメーション制御
+        document.addEventListener('DOMContentLoaded', () => {
+            const agents = document.querySelectorAll('.agent-node');
+            const outputs = document.querySelectorAll('.output-card');
+            const resultCard = document.getElementById('resultCard');
+
+            let currentStep = 0;
+
+            function animateFlow() {
+                // リセット
+                agents.forEach(a => a.classList.remove('active', 'completed'));
+                outputs.forEach(o => o.classList.remove('visible', 'active'));
+                resultCard.classList.remove('visible');
+                currentStep = 0;
+
+                // ステップ実行
+                function nextStep() {
+                    if (currentStep > 0 && currentStep <= agents.length) {
+                        agents[currentStep - 1].classList.remove('active');
+                        agents[currentStep - 1].classList.add('completed');
+                        if (outputs[currentStep - 1]) {
+                            outputs[currentStep - 1].classList.remove('active');
+                        }
+                    }
+
+                    if (currentStep < agents.length) {
+                        agents[currentStep].classList.add('active');
+                        if (outputs[currentStep]) {
+                            outputs[currentStep].classList.add('visible', 'active');
+                        }
+                        currentStep++;
+                        setTimeout(nextStep, 2000);
+                    } else {
+                        // 完了
+                        setTimeout(() => {
+                            resultCard.classList.add('visible');
+                        }, 500);
+                    }
+                }
+
+                nextStep();
+            }
+
+            // 初回実行
+            setTimeout(animateFlow, 1000);
+
+            // 6秒ごとにリピート
+            setInterval(animateFlow, 8000);
+
+            // フロー切り替え
+            const flowBtns = document.querySelectorAll('.flow-btn');
+            flowBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    flowBtns.forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    animateFlow();
+                });
+            });
+        });
+    </script>
+</body>
+</html>

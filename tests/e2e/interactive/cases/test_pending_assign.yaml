@@ -1,0 +1,107 @@
+# tests/e2e/interactive/cases/test_pending_assign.yaml
+# /assign enforcement mechanism tests
+
+test_suite: "Pending Assign Tests"
+version: "1.0"
+description: "/assign強制機構の動作を検証"
+
+test_cases:
+  - id: "TC-ASSIGN-001"
+    name: "/assignでブロック解除"
+    description: "pending_assign状態で/assign実行後、assign_executedがtrueになること"
+    setup:
+      - action: "create_file"
+        path: "data/state/pending_assign.json"
+        content: |
+          {
+            "id": "TASK-TEST-001",
+            "user_input": "テスト用タスク",
+            "granularity": 4,
+            "confidence": 0.8,
+            "requires_assign": true,
+            "assign_executed": false,
+            "created_at": "2026-02-05T10:00:00",
+            "expires_at": "2099-12-31T23:59:59"
+          }
+    input: "/assign TASK-TEST-001"
+    expected:
+      stdout_contains:
+        - "[ASSIGN STARTED]"
+        - "TASK-TEST-001"
+      files:
+        - path: "data/state/pending_assign.json"
+          exists: true
+          json_contains:
+            assign_executed: true
+    cleanup:
+      - action: "delete_file"
+        path: "data/state/pending_assign.json"
+
+  - id: "TC-ASSIGN-002"
+    name: "pending_assign状態での警告表示"
+    description: "pending_assignが未解決の状態で入力すると警告が表示されること"
+    setup:
+      - action: "create_file"
+        path: "data/state/pending_assign.json"
+        content: |
+          {
+            "id": "TASK-PENDING-001",
+            "granularity": 4,
+            "requires_assign": true,
+            "assign_executed": false,
+            "expires_at": "2099-12-31T23:59:59"
+          }
+    input: "続きをお願いします"
+    expected:
+      stdout_contains:
+        - "[PENDING ASSIGN]"
+        - "専門家チームの編成が必要です"
+        - "/assign"
+    cleanup:
+      - action: "delete_file"
+        path: "data/state/pending_assign.json"
+
+  - id: "TC-ASSIGN-003"
+    name: "期限切れpending_assignの自動削除"
+    description: "期限切れのpending_assignは自動で削除されること"
+    setup:
+      - action: "create_file"
+        path: "data/state/pending_assign.json"
+        content: |
+          {
+            "id": "TASK-EXPIRED-001",
+            "granularity": 4,
+            "requires_assign": true,
+            "assign_executed": false,
+            "expires_at": "2020-01-01T00:00:00"
+          }
+    input: "テスト入力"
+    expected:
+      stdout_not_contains:
+        - "[PENDING ASSIGN]"
+      files:
+        - path: "data/state/pending_assign.json"
+          exists: false
+
+  - id: "TC-ASSIGN-004"
+    name: "assign_executed後は警告なし"
+    description: "/assign実行済みの場合は警告が表示されないこと"
+    setup:
+      - action: "create_file"
+        path: "data/state/pending_assign.json"
+        content: |
+          {
+            "id": "TASK-DONE-001",
+            "granularity": 4,
+            "requires_assign": true,
+            "assign_executed": true,
+            "expires_at": "2099-12-31T23:59:59"
+          }
+    input: "続きをお願いします"
+    expected:
+      stdout_not_contains:
+        - "[PENDING ASSIGN]"
+        - "専門家チームの編成が必要です"
+    cleanup:
+      - action: "delete_file"
+        path: "data/state/pending_assign.json"

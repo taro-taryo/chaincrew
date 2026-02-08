@@ -1,0 +1,4 @@
+# Generated test input files
+*.txt
+*_instructions.md
+!.gitignore

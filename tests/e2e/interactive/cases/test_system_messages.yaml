@@ -1,0 +1,70 @@
+# tests/e2e/interactive/cases/test_system_messages.yaml
+# System message exclusion tests
+
+test_suite: "System Message Exclusion Tests"
+version: "1.0"
+description: "システムメッセージがタスクとして誤検出されないことを検証"
+
+test_cases:
+  - id: "TC-SYS-001"
+    name: "XMLタグ形式はタスク判定除外"
+    description: "XMLタグ形式の入力はタスクとして判定されないこと"
+    input: |
+      <function-calls>
+      <invoke name='Write'>
+      <parameter name='file_path'>/path/to/file.py</parameter>
+      </invoke>
+      </function-calls>
+    expected:
+      exit_code: 0
+      stdout_not_contains:
+        - "[TASK_ANALYSIS]"
+        - "[QUEUING]"
+        - "[ASSIGN REQUIRED]"
+
+  - id: "TC-SYS-002"
+    name: "TASK-NOTIFICATION形式は除外"
+    description: "TASK-NOTIFICATION形式はタスクとして判定されないこと"
+    input: |
+      TASK-NOTIFICATION:
+      The previous task has been completed.
+      Please create the following files.
+      END-NOTIFICATION
+    expected:
+      exit_code: 0
+      stdout_not_contains:
+        - "[QUEUING]"
+        - "[ASSIGN REQUIRED]"
+
+  - id: "TC-SYS-003"
+    name: "system-reminder形式は除外"
+    description: "system-reminder形式はタスクとして判定されないこと"
+    input: |
+      SYSTEM-REMINDER:
+      Remember to follow the coding standards.
+      END-REMINDER
+    expected:
+      exit_code: 0
+      stdout_not_contains:
+        - "[TASK_ANALYSIS]"
+        - "[QUEUING]"
+
+  - id: "TC-SYS-004"
+    name: "短い確認応答は除外"
+    description: "短い確認応答はタスクとして判定されないこと"
+    input: "OK"
+    expected:
+      exit_code: 0
+      stdout_not_contains:
+        - "[TASK_ANALYSIS]"
+        - "[QUEUING]"
+
+  - id: "TC-SYS-005"
+    name: "質問形式は除外"
+    description: "質問形式はタスクとして判定されないこと"
+    input: "この実装方法でよろしいでしょうか？"
+    expected:
+      exit_code: 0
+      stdout_not_contains:
+        - "[QUEUING]"
+        - "[ASSIGN REQUIRED]"

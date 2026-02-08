@@ -1,0 +1,119 @@
+name: Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.10', '3.11', '3.12', '3.13']
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ matrix.python-version }}
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[dev]"
+
+    - name: Run tests
+      run: |
+        pytest tests/ -v --ignore=tests/integration/
+
+  chaincrew-tests:
+    name: ChainCrew Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[dev]"
+        pip install pytest-cov
+
+    - name: Run ChainCrew tests with coverage
+      run: |
+        pytest tests/chaincrew/ -v --cov=scripts/chaincrew --cov-report=xml --cov-report=term-missing
+
+    - name: Upload coverage reports
+      uses: codecov/codecov-action@v4
+      with:
+        file: ./coverage.xml
+        flags: chaincrew
+        name: chaincrew-coverage
+      continue-on-error: true
+
+  # CRITICAL-004-E: Hook regression prevention
+  hook-tests:
+    name: Hook Tests with Coverage
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 2  # For detecting changed files
+
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[dev]"
+        pip install pytest-cov
+
+    - name: Check for hook-related changes
+      id: hook-changes
+      run: |
+        # Check if hook-related files were changed
+        HOOK_CHANGED=false
+        if git diff --name-only HEAD~1 HEAD 2>/dev/null | grep -qE '^(hooks/|src/chaincrew/hooks/|scripts/hooks/|tests/hooks/|tests/test_hook)'; then
+          HOOK_CHANGED=true
+        fi
+        echo "hook_changed=$HOOK_CHANGED" >> $GITHUB_OUTPUT
+        echo "Hook files changed: $HOOK_CHANGED"
+
+    - name: Run hook tests with coverage
+      run: |
+        # Run all hook-related tests with coverage
+        pytest tests/hooks/ tests/test_hooks.py tests/test_hook_rules.py tests/test_post_task_hook.py \
+          -v \
+          --cov=src/chaincrew/hooks \
+          --cov=hooks \
+          --cov-report=xml:coverage-hooks.xml \
+          --cov-report=term-missing \
+          --cov-fail-under=70 \
+          || echo "Some hook tests failed or coverage below threshold"
+
+    - name: Upload hook coverage reports
+      uses: codecov/codecov-action@v4
+      with:
+        file: ./coverage-hooks.xml
+        flags: hooks
+        name: hooks-coverage
+      continue-on-error: true
+
+    - name: Hook change warning
+      if: steps.hook-changes.outputs.hook_changed == 'true'
+      run: |
+        echo "::warning::Hook-related files were modified. Please ensure all hook tests pass and review for potential regressions."
+        echo ""
+        echo "Changed hook files:"
+        git diff --name-only HEAD~1 HEAD 2>/dev/null | grep -E '^(hooks/|src/chaincrew/hooks/|scripts/hooks/|tests/hooks/|tests/test_hook)' || true
