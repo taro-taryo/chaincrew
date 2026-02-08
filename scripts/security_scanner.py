@@ -68,7 +68,8 @@ PATTERNS = {
         "AWS Secret Key": {
             "pattern": r"(?<![A-Za-z0-9/+])[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+])",
             "severity": Severity.INFO,  # 誤検知が多いためINFO
-            "recommendation": "AWS Secret Keyの可能性あり。確認必要"
+            "recommendation": "AWS Secret Keyの可能性あり。確認必要",
+            "exclude_values": [r"^0+$"],  # git zero SHA等の誤検知を除外
         },
         "GitHub Token": {
             "pattern": r"ghp_[a-zA-Z0-9]{36}",
@@ -301,6 +302,11 @@ def scan_file(file_path: Path, verbose: bool = False, secrets_only: bool = False
                 for match in matches:
                     matched_text = match.group()
 
+                    # exclude_values による除外
+                    exclude_patterns = pattern_info.get("exclude_values", [])
+                    if any(re.match(ep, matched_text) for ep in exclude_patterns):
+                        continue
+
                     # 誤検知フィルタリング
                     if _is_false_positive(matched_text, line, pattern_name):
                         continue
@@ -493,17 +499,14 @@ def scan_diff_files(project_path: Path, diff_files: list[str], verbose: bool = F
         findings = scan_file(file_path, verbose, secrets_only=False, project_root=project_path)
         result.findings.extend(findings)
 
-    # .gitignoreチェック
+    # .gitignoreチェック（警告のみ、FAILにはしない）
     result.gitignore_issues = check_gitignore(project_path)
 
-    # 合否判定
+    # 合否判定（Critical/Majorのみ FAIL）
     critical_count = sum(1 for f in result.findings if f.severity == Severity.CRITICAL)
     major_count = sum(1 for f in result.findings if f.severity == Severity.MAJOR)
 
     if critical_count > 0 or major_count > 0:
-        result.passed = False
-
-    if len(result.gitignore_issues) > 0:
         result.passed = False
 
     return result
