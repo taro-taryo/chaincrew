@@ -5,16 +5,18 @@ monitor_reader.py - Hook Output Log Reader for /monitor command
 UX-004v4: モニターログUX再設計 - 発話者ラベル・反復抑制・表示モード
 
 Usage:
-    python3 scripts/monitor_reader.py --follow               # リアルタイム監視
-    python3 scripts/monitor_reader.py --follow --verbose      # 詳細情報も表示
-    python3 scripts/monitor_reader.py --follow --show-system  # AI向け指示も表示
-    python3 scripts/monitor_reader.py --follow --debug        # 全エントリ(抑制なし)
-    python3 scripts/monitor_reader.py --follow --quiet        # ステータスとエラーのみ
-    python3 scripts/monitor_reader.py                        # 現在セッションの全メッセージ
-    python3 scripts/monitor_reader.py --list                 # セッション一覧
-    python3 scripts/monitor_reader.py --session-id <ID>      # 特定セッション
-    python3 scripts/monitor_reader.py --priority HIGH,MEDIUM # 優先度フィルタ
-    python3 scripts/monitor_reader.py --count 20             # 最新20件
+    ./monitor.sh                # リアルタイム監視 (デフォルト)
+    ./monitor.sh -v             # 詳細表示 (AI指示・ノイズ含む)
+    ./monitor.sh --debug        # 全エントリ (抑制なし)
+    ./monitor.sh -q             # エラーとステータスのみ
+    ./monitor.sh --list         # セッション一覧
+    ./monitor.sh --count 20     # 最新20件
+
+Verbosity levels:
+    -q       quiet   : エラー・ステータス変更のみ
+    (none)   default : 通常操作 + ブロック + アラート
+    -v       verbose : + AI指示・詳細情報・テスト結果
+    --debug  debug   : 全エントリ (フック内部状態含む、抑制なし)
 """
 
 import argparse
@@ -125,17 +127,18 @@ def list_sessions() -> None:
 # デフォルト非表示 → --verbose で表示 (詳細情報)
 NOISE_TAGS = {
     "[STRATEGY_WARN]", "[CONTEXT-INJECTION]",
-    "[FILE-CHANGE]", "[TASK-REGISTERED]",
+    "[FILE-CHANGE]",
     "[BYPASS]", "[EMERGENCY BYPASS]",
     "[SUGGESTED ACTION]", "[RECOMMENDED ACTION]",
     "[POST-TASK]", "[TASK-VALIDATION-PASS]", "[BUG_DUPLICATE]",
     "[TEST-PASSED]",
+    "[COMPLY]", "[DO-NOT-PROCEED]",
 }
 
 # デフォルト非表示 → --show-system で表示 (AI向け指示 + システム状態)
 SYSTEM_TAGS = {
-    "[COMPLY]", "[PROHIBITED]", "[PENDING-TASK]", "[REASON]",
-    "[DO-NOT-PROCEED]", "[DIRECTIVE]", "[GRANULARITY]",
+    "[PROHIBITED]", "[PENDING-TASK]", "[REASON]",
+    "[DIRECTIVE]",
     "[HIGH-COMPLEXITY]", "[PHASE]",
     "[INTEGRITY-VIOLATION]",
 }
@@ -440,14 +443,9 @@ def format_entry(entry: dict, verbose: bool = False, quiet: bool = False,
         if tag in DEBUG_TAGS:
             return None
 
-        # SYSTEM_TAGS: hidden except --show-system
-        if tag in SYSTEM_TAGS:
-            if mode != 'show-system':
-                return None
-
-        # NOISE_TAGS: hidden except --verbose and --show-system
-        if tag in NOISE_TAGS:
-            if mode not in ('verbose', 'show-system'):
+        # SYSTEM_TAGS + NOISE_TAGS: hidden except --verbose
+        if tag in SYSTEM_TAGS or tag in NOISE_TAGS:
+            if mode != 'verbose':
                 return None
 
         # Non-content LOW priority: hidden in default mode
@@ -468,7 +466,7 @@ def format_entry(entry: dict, verbose: bool = False, quiet: bool = False,
 
     # === Speaker ===
     speaker = _detect_speaker(entry)
-    is_verbose = mode in ('verbose', 'debug', 'show-system')
+    is_verbose = mode in ('verbose', 'debug')
 
     # === Content tags (multi-line) ===
     if tag == '[TASK-PROMPT]':
@@ -538,7 +536,23 @@ def format_entry(entry: dict, verbose: bool = False, quiet: bool = False,
 
     # === System notification tags ===
     if tag == '[TASK-BLOCKED]':
+        # Parse action from message for human-friendly display
+        action_m = re.search(r'action=(/\w+)', msg)
+        reason_m = re.search(r'reason=([\w-]+)', msg)
+        task_m = re.search(r'task_id=([\w-]+)', msg)
+        action = action_m.group(1) if action_m else ''
+        reason = reason_m.group(1) if reason_m else ''
+        task_id = task_m.group(1) if task_m else ''
+        if action:
+            hint = f"## BLOCKED: {reason} -> {action} {task_id}".strip()
+            return _fmt(time_display, speaker, hint)
         return _fmt(time_display, speaker, f"## {msg}")
+
+    if tag == '[GRANULARITY]':
+        return _fmt(time_display, speaker, f"## granularity: {msg}")
+
+    if tag == '[TASK-REGISTERED]':
+        return _fmt(time_display, speaker, f"++ registered: {msg}")
 
     if tag == '[OWNER-ALERT]':
         return _fmt(time_display, speaker, f"!! {msg}")
@@ -626,8 +640,7 @@ def follow_log(session_id: str, priority_filter: list[str] | None,
     if filter_set:
         print(f"  Filter: {','.join(filter_set)}")
     mode_labels = {
-        'verbose': 'verbose (detailed)',
-        'show-system': 'show-system (AI directives visible)',
+        'verbose': 'verbose (detailed + AI directives)',
         'debug': 'debug (all entries, no suppression)',
         'quiet': 'quiet (status and errors only)',
     }
@@ -787,13 +800,11 @@ def main() -> None:
                         help='Priority filter (comma-separated: HIGH,MEDIUM)')
     parser.add_argument('--count', type=int, default=None, help='Show latest N entries')
     parser.add_argument('--verbose', '-v', action='store_true',
-                        help='Show all entries including noise')
+                        help='Detailed view (includes AI directives and noise)')
     parser.add_argument('--quiet', '-q', action='store_true',
-                        help='Show only status changes and errors')
-    parser.add_argument('--show-system', action='store_true',
-                        help='Show AI-directed system messages')
+                        help='Errors and status changes only')
     parser.add_argument('--debug', action='store_true',
-                        help='Show all entries with no suppression')
+                        help='All entries, no suppression (hook internals)')
 
     args = parser.parse_args()
 
@@ -825,8 +836,6 @@ def main() -> None:
     mode = 'default'
     if args.debug:
         mode = 'debug'
-    elif args.show_system:
-        mode = 'show-system'
     elif args.verbose:
         mode = 'verbose'
     elif args.quiet:
