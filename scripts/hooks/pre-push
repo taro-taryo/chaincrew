@@ -136,6 +136,41 @@ echo -e "${GREEN}[OK]${NC} ビジネスデータなし"
 echo ""
 
 # =============================================================================
+# Step 1.6: 未スカッシュのauto-commitチェック
+# =============================================================================
+echo -e "${CYAN}[Step 1.6/2]${NC} auto-commitスカッシュチェック..."
+
+# プッシュ対象のコミットからauto-commitを検索
+AUTO_COMMITS=""
+DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
+if [ -z "$DEFAULT_BRANCH" ]; then
+    DEFAULT_BRANCH="main"
+fi
+
+if git rev-parse --verify "origin/$DEFAULT_BRANCH" >/dev/null 2>&1; then
+    AUTO_COMMITS=$(git log --oneline "origin/$DEFAULT_BRANCH..HEAD" --grep="^auto:" --grep="^auto(" --format="%h %s" 2>/dev/null)
+fi
+
+if [ -n "$AUTO_COMMITS" ]; then
+    AUTO_COUNT=$(echo "$AUTO_COMMITS" | wc -l | tr -d ' ')
+    echo -e "${RED}${BOLD}================================================${NC}"
+    echo -e "${RED}${BOLD}    PUSH BLOCKED - 未スカッシュのauto-commit${NC}"
+    echo -e "${RED}${BOLD}================================================${NC}"
+    echo ""
+    echo -e "${RED}以下のauto-commitがスカッシュされていません (${AUTO_COUNT}件):${NC}"
+    echo "$AUTO_COMMITS" | sed "s/^/    /"
+    echo ""
+    echo "対処方法:"
+    echo "  git reset --soft HEAD~N  # auto-commitをまとめる"
+    echo "  git commit -m \"適切なメッセージ\""
+    echo ""
+    exit 1
+fi
+
+echo -e "${GREEN}[OK]${NC} auto-commitなし"
+echo ""
+
+# =============================================================================
 # Step 2: セキュリティスキャン（差分ファイルのみ）
 # =============================================================================
 echo -e "${CYAN}[Step 2/2]${NC} セキュリティスキャン..."
